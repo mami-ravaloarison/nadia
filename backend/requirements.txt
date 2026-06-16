@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+yt-dlp
+librosa
+numpy
+scipy
+soundfile
+requests

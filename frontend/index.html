@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ChordTube — chords & lyrics from any YouTube song</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #16161d;
+    --paper: #fbfaf7;
+    --text: #232029;
+    --muted: #8a8794;
+    --line: #e7e3da;
+    --accent: #6d4aff;
+    --accent-press: #5a37e8;
+    --accent-soft: #ece7ff;
+    --glow: #ffcf5c;
+    --glow-soft: #fff4d6;
+    --display: "Space Grotesk", system-ui, sans-serif;
+    --body: "Inter", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { margin: 0; }
+
+  body {
+    font-family: var(--body);
+    color: var(--text);
+    background: var(--paper);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---- top bar (the "stage") ---- */
+  header.bar {
+    background: var(--ink);
+    color: #f5f3ef;
+    padding: 14px 22px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .wordmark {
+    font-family: var(--display);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-size: 18px;
+    display: flex;
+    align-items: baseline;
+    gap: 2px;
+  }
+  .wordmark .tube { color: var(--glow); }
+  .bar .tag {
+    font-size: 12.5px;
+    color: #a7a4b3;
+    margin-left: auto;
+  }
+
+  main { max-width: 1080px; margin: 0 auto; padding: 0 22px 80px; }
+
+  /* ---- hero / input ---- */
+  .hero { padding: 56px 0 30px; max-width: 640px; }
+  .hero h1 {
+    font-family: var(--display);
+    font-weight: 700;
+    font-size: clamp(30px, 5vw, 44px);
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    margin: 0 0 12px;
+  }
+  .hero h1 em { font-style: normal; color: var(--accent); }
+  .hero p { color: var(--muted); font-size: 16px; margin: 0 0 26px; }
+
+  .pastebox { display: flex; gap: 10px; flex-wrap: wrap; }
+  .pastebox input {
+    flex: 1 1 320px;
+    min-width: 0;
+    font-family: var(--mono);
+    font-size: 14px;
+    padding: 14px 16px;
+    border: 1.5px solid var(--line);
+    border-radius: 12px;
+    background: #fff;
+    color: var(--text);
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  .pastebox input::placeholder { color: #b8b4be; }
+  .pastebox input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-soft);
+  }
+  button.go {
+    font-family: var(--display);
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: -0.01em;
+    color: #fff;
+    background: var(--accent);
+    border: none;
+    border-radius: 12px;
+    padding: 0 24px;
+    height: 50px;
+    cursor: pointer;
+    transition: background .15s ease, transform .05s ease;
+  }
+  button.go:hover { background: var(--accent-press); }
+  button.go:active { transform: translateY(1px); }
+  button.go:disabled { opacity: .5; cursor: progress; }
+  button.go:focus-visible { outline: 3px solid var(--glow); outline-offset: 2px; }
+
+  /* ---- status ---- */
+  .status { margin-top: 22px; font-size: 14.5px; color: var(--muted); min-height: 22px; }
+  .status.err {
+    color: #8a2f2f;
+    background: #fbeaea;
+    border: 1px solid #f0cccc;
+    padding: 12px 14px;
+    border-radius: 10px;
+    max-width: 640px;
+  }
+  .loader { display: inline-flex; align-items: center; gap: 10px; }
+  .loader .dots { display: inline-flex; gap: 4px; }
+  .loader .dots i {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--accent); display: inline-block;
+    animation: bounce 1s infinite ease-in-out;
+  }
+  .loader .dots i:nth-child(2) { animation-delay: .15s; }
+  .loader .dots i:nth-child(3) { animation-delay: .3s; }
+  @keyframes bounce { 0%,80%,100%{transform:translateY(0);opacity:.5} 40%{transform:translateY(-6px);opacity:1} }
+
+  /* ---- result layout ---- */
+  #result { display: none; margin-top: 14px; }
+  #result.show { display: block; animation: fade .35s ease both; }
+  @keyframes fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+  .songhead { margin: 8px 0 22px; }
+  .songhead .title {
+    font-family: var(--display);
+    font-weight: 700;
+    font-size: 28px;
+    letter-spacing: -0.02em;
+    margin: 0;
+  }
+  .songhead .artist { color: var(--muted); font-size: 15px; margin-top: 2px; }
+
+  .grid { display: grid; grid-template-columns: 1fr 360px; gap: 34px; align-items: start; }
+
+  /* progression summary */
+  .section-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 12px;
+  }
+  .progression { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 30px; }
+
+  .chip {
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--accent-press);
+    background: var(--accent-soft);
+    border-radius: 8px;
+    padding: 5px 11px;
+    white-space: nowrap;
+  }
+
+  /* lead sheet */
+  .sheet { }
+  .line {
+    border-left: 3px solid transparent;
+    padding: 6px 0 6px 14px;
+    margin-left: -14px;
+    border-radius: 0 6px 6px 0;
+    transition: background .25s ease, border-color .25s ease;
+  }
+  .line.active { background: var(--glow-soft); border-left-color: var(--glow); }
+  .line .chords {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    min-height: 16px; margin-bottom: 2px;
+  }
+  .line .chords .chip { font-size: 12.5px; padding: 2px 8px; }
+  .line .text {
+    font-family: var(--mono);
+    font-size: 15px;
+    color: var(--text);
+    white-space: pre-wrap;
+  }
+  .line .text.blank { min-height: 10px; }
+
+  /* plain-lyrics fallback */
+  .plain { font-family: var(--mono); font-size: 14.5px; white-space: pre-wrap; color: var(--text); }
+  .timeline { display: grid; grid-template-columns: 64px 1fr; gap: 4px 14px; font-family: var(--mono); font-size: 13.5px; }
+  .timeline .t { color: var(--muted); }
+  .note {
+    font-size: 13.5px; color: var(--muted);
+    background: #f3f1ec; border-radius: 8px; padding: 10px 12px; margin-bottom: 20px;
+  }
+
+  /* sticky player */
+  .player-col { position: sticky; top: 78px; }
+  .player-wrap {
+    border-radius: 14px; overflow: hidden; background: #000;
+    aspect-ratio: 16 / 9; border: 1px solid var(--line);
+  }
+  .player-wrap iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .player-hint { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+
+  footer {
+    max-width: 1080px; margin: 0 auto; padding: 24px 22px 50px;
+    color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--line);
+  }
+  footer code { font-family: var(--mono); color: var(--text); }
+
+  @media (max-width: 860px) {
+    .grid { grid-template-columns: 1fr; }
+    .player-col { position: static; order: -1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+  <header class="bar">
+    <span class="wordmark">Chord<span class="tube">Tube</span></span>
+    <span class="tag">chords &amp; lyrics from any song</span>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Paste a song. <em>Play along.</em></h1>
+      <p>Drop a YouTube link and get the chords and lyrics laid out as a lead sheet you can read while the track plays.</p>
+      <div class="pastebox">
+        <input id="url" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+               placeholder="https://www.youtube.com/watch?v=..." />
+        <button class="go" id="go">Get chords</button>
+      </div>
+      <div class="status" id="status"></div>
+    </section>
+
+    <section id="result">
+      <div class="songhead">
+        <h2 class="title" id="songTitle"></h2>
+        <div class="artist" id="songArtist"></div>
+      </div>
+
+      <div class="grid">
+        <div>
+          <p class="section-label">Chords used</p>
+          <div class="progression" id="progression"></div>
+
+          <p class="section-label">Lead sheet</p>
+          <div id="sheet"></div>
+        </div>
+
+        <div class="player-col">
+          <div class="player-wrap"><div id="player"></div></div>
+          <p class="player-hint" id="playerHint">Press play — the current line lights up as the song moves.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Chords are detected from the audio, so treat them as a strong starting point, not gospel.
+    Lyrics come from <code>lrclib.net</code>. For personal practice use.
+  </footer>
+
+<script>
+  // Same origin when served by the backend; fall back to localhost when opened as a file.
+  const API_BASE = (location.protocol === "file:") ? "http://localhost:8000" : "";
+
+  const $ = (id) => document.getElementById(id);
+  const urlInput = $("url");
+  const goBtn = $("go");
+  const statusEl = $("status");
+  const resultEl = $("result");
+
+  let ytPlayer = null;
+  let syncTimer = null;
+  let lineEls = [];      // { el, time } for synced highlighting
+  let activeIdx = -1;
+
+  function setStatus(msg, kind) {
+    statusEl.className = "status" + (kind ? " " + kind : "");
+    statusEl.innerHTML = msg;
+  }
+  function loadingStatus() {
+    setStatus('<span class="loader">Listening to the track and working out the chords'
+      + '<span class="dots"><i></i><i></i><i></i></span></span>');
+  }
+  function fmtTime(s) {
+    s = Math.max(0, Math.round(s));
+    const m = Math.floor(s / 60);
+    return m + ":" + String(s % 60).padStart(2, "0");
+  }
+
+  async function analyze() {
+    const url = urlInput.value.trim();
+    if (!url) { setStatus("Paste a YouTube link first.", "err"); return; }
+
+    goBtn.disabled = true;
+    resultEl.classList.remove("show");
+    loadingStatus();
+
+    try {
+      const res = await fetch(API_BASE + "/api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Something went wrong.");
+      setStatus("");
+      render(data);
+    } catch (err) {
+      setStatus("Couldn't get that one: " + err.message, "err");
+    } finally {
+      goBtn.disabled = false;
+    }
+  }
+
+  function render(data) {
+    $("songTitle").textContent = data.title || "Untitled";
+    $("songArtist").textContent = data.artist || "";
+
+    renderProgression(data.chords);
+    renderSheet(data.chords, data.lyrics);
+    mountPlayer(data.videoId);
+
+    resultEl.classList.add("show");
+    resultEl.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  // Unique chord vocabulary, in first-appearance order.
+  function renderProgression(chords) {
+    const seen = new Set();
+    const order = [];
+    (chords || []).forEach(c => {
+      if (c.label && c.label !== "N" && !seen.has(c.label)) {
+        seen.add(c.label); order.push(c.label);
+      }
+    });
+    const wrap = $("progression");
+    wrap.innerHTML = "";
+    if (!order.length) {
+      wrap.innerHTML = '<span class="note">No clear chords detected — the track may be too noisy or sparse.</span>';
+      return;
+    }
+    order.forEach(label => {
+      const s = document.createElement("span");
+      s.className = "chip";
+      s.textContent = label;
+      wrap.appendChild(s);
+    });
+  }
+
+  function chordsBetween(chords, start, end) {
+    return (chords || [])
+      .filter(c => c.label && c.label !== "N" && c.start >= start - 0.25 && c.start < end)
+      .map(c => c.label);
+  }
+
+  function renderSheet(chords, lyrics) {
+    const sheet = $("sheet");
+    sheet.innerHTML = "";
+    lineEls = [];
+    activeIdx = -1;
+
+    const synced = lyrics && lyrics.synced && lyrics.synced.length ? lyrics.synced : null;
+
+    if (synced) {
+      // Time-aligned lead sheet: chords that fall within each lyric line sit above it.
+      for (let i = 0; i < synced.length; i++) {
+        const cur = synced[i];
+        const next = synced[i + 1];
+        const end = next ? next.time : cur.time + 6;
+        const lineChords = chordsBetween(chords, cur.time, end);
+
+        const line = document.createElement("div");
+        line.className = "line";
+
+        const cRow = document.createElement("div");
+        cRow.className = "chords";
+        lineChords.forEach(lbl => {
+          const chip = document.createElement("span");
+          chip.className = "chip";
+          chip.textContent = lbl;
+          cRow.appendChild(chip);
+        });
+
+        const txt = document.createElement("div");
+        txt.className = "text" + (cur.text ? "" : " blank");
+        txt.textContent = cur.text || "";
+
+        line.appendChild(cRow);
+        line.appendChild(txt);
+        sheet.appendChild(line);
+        lineEls.push({ el: line, time: cur.time });
+      }
+      return;
+    }
+
+    // No synced lyrics: show chord timeline, plus plain lyrics if we have them.
+    const note = document.createElement("div");
+    note.className = "note";
+    note.textContent = lyrics && lyrics.found
+      ? "No time-synced lyrics for this track, so chords and lyrics are shown separately."
+      : "No lyrics found for this track — showing the chord timeline only.";
+    sheet.appendChild(note);
+
+    const tl = document.createElement("div");
+    tl.className = "timeline";
+    (chords || []).filter(c => c.label && c.label !== "N").forEach(c => {
+      const t = document.createElement("div"); t.className = "t"; t.textContent = fmtTime(c.start);
+      const l = document.createElement("div"); l.textContent = c.label;
+      tl.appendChild(t); tl.appendChild(l);
+    });
+    sheet.appendChild(tl);
+
+    if (lyrics && lyrics.plain) {
+      const lbl = document.createElement("p");
+      lbl.className = "section-label";
+      lbl.style.marginTop = "26px";
+      lbl.textContent = "Lyrics";
+      sheet.appendChild(lbl);
+      const p = document.createElement("div");
+      p.className = "plain";
+      p.textContent = lyrics.plain;
+      sheet.appendChild(p);
+    }
+  }
+
+  // ---- YouTube player + sync highlighting ----
+  function mountPlayer(videoId) {
+    stopSync();
+    const host = $("player");
+    host.innerHTML = "";
+    if (!videoId) { $("playerHint").textContent = "Couldn't embed the video, but the sheet is ready."; return; }
+
+    if (window.YT && window.YT.Player) {
+      createPlayer(videoId);
+    } else {
+      pendingVideoId = videoId;
+      ensureYTApi();
+    }
+  }
+
+  let pendingVideoId = null;
+  function ensureYTApi() {
+    if (document.getElementById("yt-api")) return;
+    const tag = document.createElement("script");
+    tag.id = "yt-api";
+    tag.src = "https://www.youtube.com/iframe_api";
+    document.head.appendChild(tag);
+  }
+  window.onYouTubeIframeAPIReady = function () {
+    if (pendingVideoId) { createPlayer(pendingVideoId); pendingVideoId = null; }
+  };
+
+  function createPlayer(videoId) {
+    ytPlayer = new YT.Player("player", {
+      videoId,
+      playerVars: { rel: 0, modestbranding: 1 },
+      events: {
+        onStateChange: (e) => {
+          if (e.data === YT.PlayerState.PLAYING) startSync();
+          else if (e.data === YT.PlayerState.ENDED || e.data === YT.PlayerState.PAUSED) { /* keep highlight */ }
+        },
+      },
+    });
+  }
+
+  function startSync() {
+    if (syncTimer || !lineEls.length) return;
+    syncTimer = setInterval(() => {
+      if (!ytPlayer || !ytPlayer.getCurrentTime) return;
+      const t = ytPlayer.getCurrentTime();
+      let idx = -1;
+      for (let i = 0; i < lineEls.length; i++) {
+        if (lineEls[i].time <= t + 0.15) idx = i; else break;
+      }
+      if (idx !== activeIdx) {
+        if (activeIdx >= 0) lineEls[activeIdx].el.classList.remove("active");
+        if (idx >= 0) {
+          const el = lineEls[idx].el;
+          el.classList.add("active");
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        activeIdx = idx;
+      }
+    }, 300);
+  }
+  function stopSync() {
+    if (syncTimer) { clearInterval(syncTimer); syncTimer = null; }
+  }
+
+  goBtn.addEventListener("click", analyze);
+  urlInput.addEventListener("keydown", (e) => { if (e.key === "Enter") analyze(); });
+</script>
+</body>
+</html>
